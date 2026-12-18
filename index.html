@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=1361a79c-4546-4081-8961-89e509ef45ba
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Matematik: Negativa Tal & Termometer</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Custom SVG styling for smooth animation */
+    .mercury-bar {
+      transition: y 0.4s ease-out, height 0.4s ease-out;
+    }
+    .ghost-marker {
+      transition: cy 0.3s ease-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 font-sans text-slate-800 h-screen w-screen overflow-hidden flex flex-col justify-center items-center p-3">
+
+  <!-- Main Container: Locked max screen height -->
+  <div id="app" class="w-full max-w-5xl bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row h-full max-h-[95vh]">
+    
+    <!-- LEFT COLUMN: Vertical Thermometer / Number Line Tool -->
+    <div class="w-full md:w-1/2 bg-slate-50 p-4 flex flex-col items-center justify-between border-b md:border-b-0 md:border-r border-slate-200 relative h-1/2 md:h-full min-h-0">
+      <div class="text-center mb-1">
+        <h2 class="text-lg font-bold text-slate-700">Tallinje / Termometer</h2>
+        <p id="tool-instruction" class="text-xs text-slate-500 min-h-[1.25rem]">
+          Klicka på termometern för att välja startpunkt.
+        </p>
+      </div>
+
+      <!-- Thermometer SVG Canvas -->
+      <div class="relative flex-1 w-full flex justify-center items-center py-1 min-h-0 overflow-hidden">
+        <svg id="thermometer-svg" class="h-full max-h-[500px] w-auto select-none" viewBox="0 0 200 600">
+          <!-- Outer Glass Tube Background -->
+          <rect x="90" y="30" width="30" height="520" rx="15" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="3" />
+          
+          <!-- Mercury Level -->
+          <rect id="mercury" class="mercury-bar" x="93" y="290" width="24" height="260" rx="12" fill="#ef4444" opacity="0.85" />
+          
+          <!-- Ghost/Start point indicator dot -->
+          <circle id="start-dot" class="ghost-marker hidden" cx="105" cy="290" r="9" fill="#3b82f6" stroke="#ffffff" stroke-width="2" />
+
+          <!-- Ticks & Numbers Group (-10 to 10) -->
+          <g id="ticks-group"></g>
+
+          <!-- Interactive Click Overlay Areas -->
+          <g id="click-zones"></g>
+        </svg>
+      </div>
+
+      <!-- Movement controls (Up/Down) -->
+      <div id="step-movement-controls" class="flex gap-3 w-full justify-center opacity-50 pointer-events-none mt-1">
+        <button id="btn-up" onclick="moveStep(1)" class="flex-1 max-w-[140px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-xl shadow transition transform active:scale-95 text-sm flex justify-center items-center gap-2">
+          <span>Upp</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 15l7-7 7 7"></path></svg>
+        </button>
+        <button id="btn-down" onclick="moveStep(-1)" class="flex-1 max-w-[140px] bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-4 rounded-xl shadow transition transform active:scale-95 text-sm flex justify-center items-center gap-2">
+          <span>Ner</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 9l-7 7-7-7"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Questions, Guidance & Actions -->
+    <div class="w-full md:w-1/2 p-5 flex flex-col justify-between overflow-y-auto h-1/2 md:h-full min-h-0">
+      
+      <!-- Top Header & Stats -->
+      <div>
+        <div class="flex justify-between items-center pb-2 border-b border-slate-200">
+          <div>
+            <span id="phase-badge" class="bg-indigo-100 text-indigo-800 text-xs font-semibold px-2.5 py-1 rounded-full">Fas 1 av 2</span>
+            <h1 class="text-xl font-extrabold text-slate-800 mt-1">Negativa Tal</h1>
+          </div>
+          
+          <!-- DeltaMath-Style Progress Bar -->
+          <div class="flex flex-col items-end">
+            <div id="progress-label" class="text-xs text-slate-500 font-medium mb-1">Framsteg (<span id="score-text">0</span>/5)</div>
+            <div id="progress-bar" class="flex gap-1">
+              <!-- Segmented Blocks dynamically rendered -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Help rule for Phase 2 -->
+        <div id="rule-box" class="hidden mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
+          <span class="font-bold block mb-0.5">Teckenregler:</span>
+          <div><code class="bg-amber-100 px-1 rounded font-bold">−(−)</code> Lika tecken intill varandra byts mot <strong>+</strong></div>
+          <div><code class="bg-amber-100 px-1 rounded font-bold">+(−)</code> Olika tecken intill varandra byts mot <strong>−</strong></div>
+        </div>
+
+        <!-- Current Question Display Area -->
+        <div class="mt-4 bg-slate-50 p-3 rounded-xl border border-slate-200 text-center">
+          <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-0.5">Uppgift</div>
+          <div id="question-display" class="text-3xl font-black text-slate-800 tracking-wide">
+            <!-- Problem loaded dynamically -->
+          </div>
+          <div id="rewritten-display" class="text-lg font-bold text-indigo-600 h-6 mt-0.5">
+            <!-- Phase 2 rewritten expression appears here -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Interaction Steps & Guidance -->
+      <div class="my-3 space-y-3">
+        
+        <!-- STEP A: Rewrite expression (Phase 2 only) -->
+        <div id="step-rewrite-container" class="hidden bg-indigo-50 p-3 rounded-xl border border-indigo-100">
+          <label class="block text-xs font-bold text-indigo-900 mb-1">Steg 1: Skriv om uttrycket först</label>
+          <div class="flex gap-2">
+            <input type="text" id="rewrite-input" placeholder="t.ex. 5 + 3" class="flex-1 px-3 py-2 rounded-lg border border-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold">
+            <button onclick="checkRewrite()" class="bg-indigo-600 text-white font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 text-sm transition">OK</button>
+          </div>
+          <div id="rewrite-feedback" class="text-xs mt-1 font-medium min-h-[1rem]"></div>
+        </div>
+
+        <!-- STEP B: Interactive guidance message -->
+        <div id="instruction-card" class="bg-blue-50 border-l-4 border-blue-500 p-3 rounded-r-xl">
+          <p id="instruction-text" class="text-sm text-blue-900 font-semibold leading-snug">
+            1. Välj startpunkten på termometern till vänster.
+          </p>
+        </div>
+
+        <!-- STEP C: Final Answer Confirmation -->
+        <div id="final-answer-container" class="opacity-40 pointer-events-none transition-opacity">
+          <label class="block text-xs font-bold text-slate-700 mb-1">Vad blir det slutgiltiga svaret?</label>
+          <div class="flex gap-2">
+            <input type="number" id="final-answer-input" placeholder="Svar" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-bold">
+            <button id="btn-submit-final" onclick="checkFinalAnswer()" class="bg-slate-800 text-white font-bold px-5 py-2 rounded-lg hover:bg-slate-900 text-sm transition">Svara</button>
+          </div>
+        </div>
+
+        <!-- Feedback Message Area -->
+        <div id="feedback-message" class="text-sm font-bold min-h-[1.25rem] text-center"></div>
+      </div>
+
+      <!-- Bottom Actions -->
+      <div class="pt-1">
+        <button id="btn-next" onclick="nextQuestion()" class="hidden w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2.5 rounded-xl shadow-md transition transform active:scale-95 text-center text-sm">
+          Nästa uppgift &rarr;
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- COMPLETION MODAL -->
+  <div id="completion-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center hidden p-4 z-50">
+    <div class="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl border border-slate-100">
+      <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl font-bold">
+        ✓
+      </div>
+      <h2 class="text-xl font-black text-slate-800 mb-1.5">Grymt jobbat!</h2>
+      <p class="text-slate-600 text-xs mb-5 leading-relaxed">
+        Du har slutfört båda faserna! Visa denna skärm för din lärare och gå sedan vidare till ditt <strong>arbetsblad</strong>.
+      </p>
+      <button onclick="location.reload()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2 rounded-xl transition text-xs">
+        Starta om övningen
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // --- APP STATE ---
+    let phase = 1;
+    let score = 0;
+    const TARGET_P1 = 5;  // Phase 1 requires 5 points
+    const TARGET_P2 = 10; // Phase 2 requires 10 points
+    let hasMadeMistakeCurrentProblem = false;
+
+    let currentProblem = null;
+    let selectedStart = null;
+    let currentPosition = null;
+    let isRewriteDone = false;
+    let isStartConfirmed = false;
+    let isMovementConfirmed = false;
+
+    // Y-coordinate mappings for thermometer rendering (-10 to 10)
+    const Y_TOP = 50;
+    const Y_BOTTOM = 530;
+    const MIN_VAL = -10;
+    const MAX_VAL = 10;
+
+    function valToY(val) {
+      const pct = (val - MIN_VAL) / (MAX_VAL - MIN_VAL);
+      return Y_BOTTOM - pct * (Y_BOTTOM - Y_TOP);
+    }
+
+    function getTargetScore() {
+      return phase === 1 ? TARGET_P1 : TARGET_P2;
+    }
+
+    // --- INITIALIZATION ---
+    window.onload = () => {
+      renderProgressBar();
+      renderThermometerSVG();
+      loadQuestion();
+    };
+
+    // --- PROGRESS BAR RENDER ---
+    function renderProgressBar() {
+      const barContainer = document.getElementById('progress-bar');
+      const currentTarget = getTargetScore();
+      
+      document.getElementById('progress-label').innerHTML = `Framsteg (<span id="score-text">${score}</span>/${currentTarget})`;
+      
+      let html = '';
+      for (let i = 0; i < currentTarget; i++) {
+        const isFilled = i < score;
+        html += `<div class="w-3 h-5 rounded-sm border border-slate-300 transition-colors duration-300 ${isFilled ? 'bg-emerald-500 border-emerald-600' : 'bg-slate-200'}"></div>`;
+      }
+      barContainer.innerHTML = html;
+    }
+
+    function applyPenalty() {
+      if (!hasMadeMistakeCurrentProblem) {
+        hasMadeMistakeCurrentProblem = true;
+        if (score > 0) {
+          score--;
+          renderProgressBar();
+        }
+      }
+    }
+
+    // Render static parts of Thermometer
+    function renderThermometerSVG() {
+      const ticksGroup = document.getElementById('ticks-group');
+      const clickZones = document.getElementById('click-zones');
+      
+      let ticksHTML = '';
+      let zonesHTML = '';
+
+      for (let i = MIN_VAL; i <= MAX_VAL; i++) {
+        const y = valToY(i);
+        const isMajor = i % 5 === 0;
+        
+        const lineX1 = isMajor ? 75 : 82;
+        const lineX2 = 125;
+        const strokeWidth = isMajor ? "2 font-bold" : "1";
+        const strokeColor = isMajor ? "#475569" : "#94a3b8";
+
+        ticksHTML += `<line x1="${lineX1}" y1="${y}" x2="${lineX2}" y2="${y}" stroke="${strokeColor}" stroke-width="${strokeWidth}" />`;
+
+        ticksHTML += `
+          <text x="66" y="${y + 5}" 
+                text-anchor="end" 
+                font-size="${isMajor ? '16' : '14'}" 
+                font-weight="${isMajor ? 'bold' : '600'}" 
+                fill="${i === 0 ? '#ef4444' : '#334155'}">
+            ${i}
+          </text>
+        `;
+
+        zonesHTML += `
+          <rect x="50" y="${y - 12}" width="110" height="24" fill="transparent" class="cursor-pointer hover:fill-blue-500/10" onclick="handleThermometerClick(${i})" />
+        `;
+      }
+
+      ticksGroup.innerHTML = ticksHTML;
+      clickZones.innerHTML = zonesHTML;
+    }
+
+    // --- QUESTION GENERATOR ---
+    function generateProblem() {
+      let a, b, op, result;
+
+      if (phase === 1) {
+        const types = ['neg_start_add', 'neg_start_sub', 'pos_start_sub_neg_res'];
+        const type = types[Math.floor(Math.random() * types.length)];
+
+        if (type === 'neg_start_add') {
+          a = -Math.floor(Math.random() * 8 + 1);
+          b = Math.floor(Math.random() * 6 + 2);
+          op = '+';
+        } else if (type === 'neg_start_sub') {
+          a = -Math.floor(Math.random() * 5 + 1);
+          b = Math.floor(Math.random() * 4 + 1);
+          op = '-';
+        } else {
+          a = Math.floor(Math.random() * 4 + 1);
+          b = Math.floor(Math.random() * 6 + 3);
+          op = '-';
+        }
+        result = op === '+' ? a + b : a - b;
+        
+        if (result < -10 || result > 10) return generateProblem();
+
+        return { a, b, op, result, display: `${a} ${op} ${b}` };
+
+      } else {
+        const ops = ['-', '+'];
+        op = ops[Math.floor(Math.random() * ops.length)];
+        
+        a = Math.floor(Math.random() * 13) - 6;
+        b = -(Math.floor(Math.random() * 5 + 1));
+
+        const simplifiedOp = op === '-' ? '+' : '-';
+        const simplifiedB = Math.abs(b);
+        result = simplifiedOp === '+' ? a + simplifiedB : a - simplifiedB;
+
+        if (result < -10 || result > 10) return generateProblem();
+
+        const rewrittenClean = `${a} ${simplifiedOp} ${simplifiedB}`;
+        
+        return { 
+          a, 
+          b, 
+          op, 
+          result, 
+          display: `${a} ${op} (${b})`,
+          rewritten: rewrittenClean,
+          simplifiedOp,
+          simplifiedB
+        };
+      }
+    }
+
+    function loadQuestion() {
+      currentProblem = generateProblem();
+      selectedStart = null;
+      currentPosition = null;
+      isRewriteDone = phase === 1;
+      isStartConfirmed = false;
+      isMovementConfirmed = false;
+      hasMadeMistakeCurrentProblem = false;
+
+      // Reset Displays
+      document.getElementById('question-display').innerText = currentProblem.display;
+      document.getElementById('rewritten-display').innerText = '';
+      document.getElementById('feedback-message').innerText = '';
+      document.getElementById('feedback-message').className = 'text-sm font-bold min-h-[1.25rem] text-center';
+      
+      document.getElementById('rewrite-input').value = '';
+      document.getElementById('rewrite-feedback').innerText = '';
+      document.getElementById('final-answer-input').value = '';
+
+      updateMercury(0);
+      document.getElementById('start-dot').classList.add('hidden');
+
+      document.getElementById('phase-badge').innerText = `Fas ${phase} av 2`;
+      renderProgressBar();
+      
+      const rewriteBox = document.getElementById('step-rewrite-container');
+      const ruleBox = document.getElementById('rule-box');
+      
+      if (phase === 2) {
+        rewriteBox.classList.remove('hidden');
+        ruleBox.classList.remove('hidden');
+        setStepLock('rewrite');
+      } else {
+        rewriteBox.classList.add('hidden');
+        ruleBox.classList.add('hidden');
+        setStepLock('start');
+      }
+
+      document.getElementById('btn-next').classList.add('hidden');
+    }
+
+    // --- STEP CONTROLS & FLOW ---
+    function setStepLock(step) {
+      const toolInstruction = document.getElementById('tool-instruction');
+      const instructionText = document.getElementById('instruction-text');
+      const movementControls = document.getElementById('step-movement-controls');
+      const finalContainer = document.getElementById('final-answer-container');
+
+      if (step === 'rewrite') {
+        toolInstruction.innerText = "Skriv om uttrycket först i högerpanelen.";
+        instructionText.innerText = "1. Skriv om uttrycket med rätt tecken (+ eller −).";
+        movementControls.classList.add('opacity-50', 'pointer-events-none');
+        finalContainer.classList.add('opacity-40', 'pointer-events-none');
+      } else if (step === 'start') {
+        toolInstruction.innerText = "Klicka på termometern för att välja startpunkt.";
+        instructionText.innerText = phase === 1 
+          ? "1. Klicka på startpunkten på termometern." 
+          : "2. Klicka på startpunkten på termometern.";
+        movementControls.classList.add('opacity-50', 'pointer-events-none');
+        finalContainer.classList.add('opacity-40', 'pointer-events-none');
+      } else if (step === 'move') {
+        toolInstruction.innerText = "Använd knapparna 'Upp' / 'Ner' för att förflytta dig.";
+        instructionText.innerText = "Använd knapparna nedanför termometern för att flytta rätt antal steg.";
+        movementControls.classList.remove('opacity-50', 'pointer-events-none');
+        finalContainer.classList.add('opacity-40', 'pointer-events-none');
+      } else if (step === 'final') {
+        toolInstruction.innerText = "Termometerförflyttning klar! Fyll i svaret.";
+        instructionText.innerText = "Slutligen: Skriv in det slutgiltiga svaret i rutan nedan.";
+        movementControls.classList.add('opacity-50', 'pointer-events-none');
+        finalContainer.classList.remove('opacity-40', 'pointer-events-none');
+      }
+    }
+
+    // --- REWRITE CHECK (PHASE 2) ---
+    function checkRewrite() {
+      const input = document.getElementById('rewrite-input').value.replace(/\s+/g, '').replace('−', '-');
+      const expected = currentProblem.rewritten.replace(/\s+/g, '').replace('−', '-');
+      const feedback = document.getElementById('rewrite-feedback');
+
+      if (input === expected) {
+        feedback.innerText = "Rätt omskrivning! ✓";
+        feedback.className = "text-xs mt-1 font-bold text-emerald-600";
+        document.getElementById('rewritten-display').innerText = `= ${currentProblem.rewritten}`;
+        isRewriteDone = true;
+        setStepLock('start');
+      } else {
+        applyPenalty();
+        feedback.innerText = "Inte helt rätt (-1 poäng). Tänk på teckenreglerna ovan!";
+        feedback.className = "text-xs mt-1 font-bold text-rose-600";
+      }
+    }
+
+    // --- THERMOMETER INTERACTIONS ---
+    function handleThermometerClick(val) {
+      if (!isRewriteDone) return;
+      if (isStartConfirmed && isMovementConfirmed) return;
+
+      if (!isStartConfirmed) {
+        if (val === currentProblem.a) {
+          selectedStart = val;
+          currentPosition = val;
+          isStartConfirmed = true;
+
+          const startDot = document.getElementById('start-dot');
+          startDot.setAttribute('cy', valToY(val));
+          startDot.classList.remove('hidden');
+
+          updateMercury(val);
+          showFeedback("Rätt startpunkt! Använd nu 'Upp' och 'Ner' för att förflytta dig.", "text-emerald-600");
+          setStepLock('move');
+        } else {
+          applyPenalty();
+          showFeedback(`Startpunkten är inte ${val} (-1 poäng). Titta på uttryckets första tal (${currentProblem.a}).`, "text-rose-600");
+        }
+      }
+    }
+
+    function moveStep(delta) {
+      if (!isStartConfirmed || isMovementConfirmed) return;
+
+      const newPos = currentPosition + delta;
+      if (newPos < MIN_VAL || newPos > MAX_VAL) return;
+
+      currentPosition = newPos;
+      updateMercury(currentPosition);
+
+      if (currentPosition === currentProblem.result) {
+        isMovementConfirmed = true;
+        showFeedback("Bra! Du har nått slutpositionen. Skriv in ditt svar nu.", "text-emerald-600");
+        setStepLock('final');
+      }
+    }
+
+    function updateMercury(val) {
+      const y = valToY(val);
+      const mercury = document.getElementById('mercury');
+      const height = 550 - y;
+      mercury.setAttribute('y', y);
+      mercury.setAttribute('height', height);
+    }
+
+    // --- FINAL ANSWER CHECK ---
+    function checkFinalAnswer() {
+      const userAns = parseInt(document.getElementById('final-answer-input').value, 10);
+
+      if (isNaN(userAns)) return;
+
+      const currentTarget = getTargetScore();
+
+      if (userAns === currentProblem.result) {
+        if (!hasMadeMistakeCurrentProblem) {
+          if (score < currentTarget) {
+            score++;
+          }
+          showFeedback("Helt rätt på första försöket! +1 poäng 🎉", "text-emerald-600");
+        } else {
+          showFeedback("Rätt! Ingen poäng delades ut eftersom du gjorde ett fel under vägen.", "text-emerald-600");
+        }
+
+        renderProgressBar();
+        document.getElementById('final-answer-container').classList.add('opacity-40', 'pointer-events-none');
+        document.getElementById('btn-next').classList.remove('hidden');
+
+        // Check Phase Transition / Completion
+        if (score >= currentTarget) {
+          if (phase === 1) {
+            setTimeout(() => {
+              alert("Grymt! Du nådde 5 poäng i Fas 1. Nu går vi vidare till Fas 2 med teckenregler!");
+              phase = 2;
+              score = 0;
+              loadQuestion();
+            }, 400);
+          } else if (phase === 2) {
+            document.getElementById('completion-modal').classList.remove('hidden');
+          }
+        }
+
+      } else {
+        applyPenalty();
+        showFeedback("Tyvärr inte rätt (-1 poäng). Kika på termometern och försök igen!", "text-rose-600");
+      }
+    }
+
+    function showFeedback(text, colorClass) {
+      const fb = document.getElementById('feedback-message');
+      fb.innerText = text;
+      fb.className = `text-sm font-bold min-h-[1.25rem] text-center ${colorClass}`;
+    }
+
+    function nextQuestion() {
+      loadQuestion();
+    }
+  </script>
+</body>
+</html><script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="1361a79c-4546-4081-8961-89e509ef45ba" data-app-host="app.netlify.com" data-account-tier="free"></script>
